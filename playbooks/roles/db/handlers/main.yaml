@@ -1,0 +1,6 @@
+---
+- name: restart mongodb container
+  community.docker.docker_container:
+    name: mongodb
+    state: started
+    restart: true

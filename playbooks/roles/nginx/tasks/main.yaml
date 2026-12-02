@@ -1,0 +1,36 @@
+---
+- name: Instalar Nginx
+  apt:
+    name: nginx
+    state: present
+    update_cache: true
+
+- name: Remover site padrão
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: reload nginx
+
+- name: Implantar configuração do proxy reverso
+  template:
+    src: proxy.conf.j2
+    dest: /etc/nginx/sites-available/webapp
+    mode: "0644"
+  notify: reload nginx
+
+- name: Habilitar site
+  file:
+    src: /etc/nginx/sites-available/webapp
+    dest: /etc/nginx/sites-enabled/webapp
+    state: link
+  notify: reload nginx
+
+- name: Validar configuração do Nginx
+  command: nginx -t
+  changed_when: false
+
+- name: Garantir que Nginx está iniciado e habilitado
+  systemd:
+    name: nginx
+    state: started
+    enabled: true

@@ -1,0 +1,104 @@
+---
+- name: Instalar dependências do Docker
+  apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+      - python3-pip
+    state: present
+    update_cache: true
+
+- name: Criar diretório de keyrings
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Baixar chave GPG do Docker
+  get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Adicionar repositório do Docker
+  apt_repository:
+    repo: >-
+      deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc]
+      https://download.docker.com/linux/ubuntu
+      {{ ansible_distribution_release }} stable
+    filename: docker
+    state: present
+
+- name: Instalar Docker CE e SDK Python
+  apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+      - python3-docker
+    state: present
+    update_cache: true
+
+- name: Garantir que Docker está iniciado e habilitado
+  systemd:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Criar volume Docker para dados do MongoDB
+  community.docker.docker_volume:
+    name: mongodb_data
+    state: present
+
+- name: Iniciar container MongoDB
+  community.docker.docker_container:
+    name: mongodb
+    image: mongo:4.4
+    state: started
+    restart_policy: unless-stopped
+    ports:
+      - "{{ mongo_port }}:27017"
+    volumes:
+      - mongodb_data:/data/db
+    env:
+      MONGO_INITDB_ROOT_USERNAME: "{{ mongo_root_user }}"
+      MONGO_INITDB_ROOT_PASSWORD: "{{ mongo_root_password }}"
+      MONGO_INITDB_DATABASE: "{{ mongo_db_name }}"
+
+- name: Aguardar MongoDB ficar pronto
+  wait_for:
+    host: 127.0.0.1
+    port: "{{ mongo_port }}"
+    delay: 5
+    timeout: 30
+
+- name: Verificar se usuário da aplicação já existe
+  community.docker.docker_container_exec:
+    container: mongodb
+    command: >
+      mongo --quiet -u {{ mongo_root_user }} -p {{ mongo_root_password }}
+      --authenticationDatabase admin --eval '
+      db.getSiblingDB("{{ mongo_db_name }}").getUser("{{ mongo_app_user }}") ? "exists" : "missing"
+      '
+  register: user_check
+  changed_when: false
+
+- name: Criar usuário da aplicação no MongoDB
+  community.docker.docker_container_exec:
+    container: mongodb
+    command: >
+      mongo --quiet -u {{ mongo_root_user }} -p {{ mongo_root_password }}
+      --authenticationDatabase admin --eval '
+      db.getSiblingDB("{{ mongo_db_name }}").createUser({
+        user: "{{ mongo_app_user }}",
+        pwd: "{{ mongo_app_password }}",
+        roles: [{ role: "readWrite", db: "{{ mongo_db_name }}" }]
+      })
+      '
+  when: "'missing' in user_check.stdout"
+  changed_when: true

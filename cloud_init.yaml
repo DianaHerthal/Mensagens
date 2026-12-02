@@ -1,0 +1,27 @@
+#cloud-config
+---
+hostname: ${hostname}
+fqdn: ${hostname}.${domain}
+manage_etc_hosts: true
+ssh_pwauth: true
+disable_root: false
+chpasswd:
+  list: |
+    root:123456
+    ansible:123456
+  expire: false
+users:
+  - name: ansible
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: users, admin
+    home: /home/ansible
+    shell: /bin/bash
+    lock_passwd: false
+    ssh-authorized-keys:
+      - ${ssh_public_key}
+package_update: true
+packages:
+  - python3
+  - python3-pip
+  - python3-venv
+  - python3-docker

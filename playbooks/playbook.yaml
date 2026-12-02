@@ -1,0 +1,28 @@
+---
+- name: Instalar dependências do Ansible
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Instalar collection community.docker
+      community.general.ansible_galaxy_install:
+        type: collection
+        name: community.docker
+
+- name: Configurar MongoDB na VM de banco
+  hosts: db
+  become: true
+  roles:
+    - db
+
+- name: Configurar servidor de aplicação
+  hosts: app
+  become: true
+  roles:
+    - app
+
+- name: Configurar proxy reverso Nginx
+  hosts: nginx
+  become: true
+  roles:
+    - nginx

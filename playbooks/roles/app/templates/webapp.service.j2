@@ -1,0 +1,19 @@
+[Unit]
+Description=Web Application Flask
+After=network.target
+
+[Service]
+User={{ app_user }}
+Group={{ app_user }}
+WorkingDirectory={{ app_dir }}
+Environment="MONGO_HOST={{ hostvars['db-server']['ansible_host'] }}"
+Environment="MONGO_PORT={{ mongo_port }}"
+Environment="MONGO_DB={{ mongo_db_name }}"
+Environment="MONGO_USER={{ mongo_app_user }}"
+Environment="MONGO_PASSWORD={{ mongo_app_password }}"
+ExecStart={{ app_dir }}/venv/bin/gunicorn --workers 2 --bind 0.0.0.0:{{ app_port }} app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
